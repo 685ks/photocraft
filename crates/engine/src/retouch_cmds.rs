@@ -1,5 +1,6 @@
 //! Retouching tools as commands: Clone Stamp, Pattern Stamp, Healing Brush, Spot Healing Brush,
-//! Patch, Content-Aware Move, Remove, Dodge, Burn, Sponge, Blur, Sharpen, Smudge and History Brush.
+//! Patch, Content-Aware Move, Remove, Dodge, Burn, Sponge, Blur, Sharpen, Smudge, History Brush and
+//! Art History Brush.
 //!
 //! Every command takes a Photoshop-style brush (`points`, `size`, `hardness`, `opacity`, `flow`,
 //! `spacing`, `layer`), respects the active selection as a mask and the layer's transparency lock, and
@@ -23,11 +24,13 @@ use serde_json::{Value, json};
 use crate::commands::{CommandSpec, blend_from_str};
 use crate::{EngineError, Result, Session};
 
+mod art_history;
 mod content_aware_move;
 mod patch;
 mod pattern_stamp;
 mod periodic;
 mod remove;
+pub use art_history::STYLES as ART_HISTORY_STYLES;
 pub use content_aware_move::{ContentAwarePreview, preview as content_aware_move_preview};
 pub use patch::preview as patch_preview;
 
@@ -1431,6 +1434,18 @@ pub fn specs() -> Vec<CommandSpec> {
             params: brush_params!(r#","state":index (into history.entries; default 0 = the oldest held state, normally the Open snapshot)"#),
             enabled: has_pixel_layer,
             run: history_brush,
+            journal: true,
+        },
+        CommandSpec {
+            id: "paint.artHistoryBrush",
+            label: "Art History Brush",
+            menu: &[],
+            shortcut: None,
+            params: brush_params!(
+                r#","state":index (as the History Brush; default 0),"style":"tightShort|tightMedium|tightLong|looseMedium|looseLong|dab|tightCurl|tightCurlLong|looseCurl|looseCurlLong"="tightShort","area":0..500 px=50 (strokes scatter this far from the drag),"tolerance":0..100=0 (strokes start only where the layer differs from the source by more)"#
+            ),
+            enabled: has_pixel_layer,
+            run: art_history::run,
             journal: true,
         },
     ]
