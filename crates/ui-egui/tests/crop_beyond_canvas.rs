@@ -38,6 +38,9 @@ fn harness() -> Option<Harness> {
         egui_kittest::Harness::builder().with_size(egui::vec2(900.0, 640.0)).with_max_steps(64).wgpu().build_eframe(|cc| {
             PhotocraftApp::setup_context(&cc.egui_ctx, Default::default());
             let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+            // The measurements tell the document from a mid-grey pasteboard: the Pro theme's. (The
+            // house theme's pasteboard is near black, like the black test document.)
+            app.run("prefs.set", serde_json::json!({"values": {"interface.darkTheme": "pro"}})).expect("theme");
             if let Some(rs) = cc.wgpu_render_state.as_ref() {
                 app.set_wgpu(rs.clone());
             }
