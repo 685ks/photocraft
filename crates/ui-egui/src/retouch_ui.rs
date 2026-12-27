@@ -126,6 +126,9 @@ pub fn finish_stroke(app: &mut PhotocraftApp, tool: Tool, points: &[[f64; 3]], m
             (if tool == Tool::Healing { "paint.healingBrush" } else { "paint.cloneStamp" }, p)
         }
         Tool::HistoryBrush => ("paint.historyBrush", json!({})),
+        Tool::ArtHistoryBrush => {
+            ("paint.artHistoryBrush", json!({"style": o.art_history_style, "area": o.art_history_area, "tolerance": o.art_history_tolerance}))
+        }
         Tool::Blur | Tool::Sharpen | Tool::Smudge | Tool::Dodge | Tool::Burn | Tool::Sponge => match dab_params(app, tool) {
             Some(cp) => cp,
             None => return false,
@@ -623,6 +626,32 @@ pub fn options_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui, tool: Tool) -> bo
             crate::widgets::checkbox(ui, &mut o.cr_anti_alias, tl!("Anti-alias"));
         }
         Tool::HistoryBrush => opt(ui, "Paints from the document's opening state"),
+        Tool::ArtHistoryBrush => {
+            opt(ui, tl!("Style:"));
+            let opts: Vec<(String, &str)> = photocraft_engine::retouch_cmds::ART_HISTORY_STYLES
+                .iter()
+                .map(|(id, ..)| {
+                    let label = match *id {
+                        "tightShort" => tl!("Tight Short"),
+                        "tightMedium" => tl!("Tight Medium"),
+                        "tightLong" => tl!("Tight Long"),
+                        "looseMedium" => tl!("Loose Medium"),
+                        "looseLong" => tl!("Loose Long"),
+                        "dab" => tl!("Dab"),
+                        "tightCurl" => tl!("Tight Curl"),
+                        "tightCurlLong" => tl!("Tight Curl Long"),
+                        "looseCurl" => tl!("Loose Curl"),
+                        _ => tl!("Loose Curl Long"),
+                    };
+                    (id.to_string(), label)
+                })
+                .collect();
+            crate::widgets::dropdown(ui, "art-history-style", &mut o.art_history_style, &opts, 130.0);
+            opt(ui, tl!("Area:"));
+            crate::widgets::value_field(ui, &mut o.art_history_area, 0.0..=500.0, "px", 58.0);
+            opt(ui, tl!("Tolerance:"));
+            crate::widgets::value_field(ui, &mut o.art_history_tolerance, 0.0..=100.0, "%", 58.0);
+        }
         Tool::QuickSelection => {
             crate::widgets::checkbox(ui, &mut o.sample_all.quick_selection, tl!("Sample All Layers"));
             crate::widgets::checkbox(ui, &mut o.enhance_edge, tl!("Enhance Edge"));
@@ -1334,6 +1363,21 @@ mod tests {
         let group: Vec<Tool> = Tool::ALL.iter().copied().filter(|t| t.key() == 'S').collect();
         assert_eq!(group, vec![Tool::CloneStamp, Tool::PatternStamp]);
         assert_eq!(Tool::from_name("patternStamp"), Some(Tool::PatternStamp));
+    }
+
+    #[test]
+    fn art_history_brush_is_in_the_y_group_and_commits_its_options() {
+        let group: Vec<Tool> = Tool::ALL.iter().copied().filter(|t| t.key() == 'Y').collect();
+        assert_eq!(group, vec![Tool::HistoryBrush, Tool::ArtHistoryBrush]);
+        let mut app = app();
+        app.ui.tool_options.art_history_style = "looseCurl".into();
+        app.ui.tool_options.art_history_area = 12.0;
+        assert!(finish_stroke(&mut app, Tool::ArtHistoryBrush, &[[20.0, 30.0, 1.0], [50.0, 30.0, 1.0]], egui::Modifiers::NONE));
+        assert!(!app.ui.status_error, "{}", app.ui.status);
+        let (id, p) = app.session.journal.last().unwrap();
+        assert_eq!(id, "paint.artHistoryBrush");
+        assert_eq!(p["style"], "looseCurl");
+        assert_eq!(p["area"], 12.0);
     }
 
     #[test]
