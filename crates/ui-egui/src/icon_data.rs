@@ -29,6 +29,7 @@ pub static ICONS: &[(&str, &[u8])] = &[
     ("clip-below", include_bytes!("../../../assets/icons/clip-below.svg")),
     ("clip-release", include_bytes!("../../../assets/icons/clip-release.svg")),
     ("clock", include_bytes!("../../../assets/icons/clock.svg")),
+    ("clock-curl", include_bytes!("../../../assets/icons/clock-curl.svg")),
     ("cloud", include_bytes!("../../../assets/icons/cloud.svg")),
     ("compass", include_bytes!("../../../assets/icons/compass.svg")),
     ("contrast", include_bytes!("../../../assets/icons/contrast.svg")),

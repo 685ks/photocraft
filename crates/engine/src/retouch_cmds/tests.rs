@@ -706,7 +706,8 @@ fn retouch_commands_are_registered_and_need_a_pixel_layer() {
 // Paint target (#207): mask, alpha channel, Quick Mask
 // ---------------------------------------------------------------------------------------------
 
-const RETOUCH_IDS: [&str; 12] = [
+const RETOUCH_IDS: [&str; 13] = [
+    "paint.artHistoryBrush",
     "paint.cloneStamp",
     "paint.patternStamp",
     "paint.healingBrush",
@@ -768,7 +769,7 @@ fn retouch_params(id: &str, history_state: usize, target: Value) -> Value {
     let mut p = json!({"points": [[20, 20], [40, 20]], "size": 12, "hardness": 100, "strength": 100, "exposure": 100, "target": target});
     match id {
         "paint.cloneStamp" | "paint.healingBrush" => p["offset"] = json!([-13, 3]),
-        "paint.historyBrush" => p["state"] = json!(history_state),
+        "paint.historyBrush" | "paint.artHistoryBrush" => p["state"] = json!(history_state),
         "paint.sponge" => p["mode"] = json!("saturate"),
         _ => {}
     }
@@ -2142,5 +2143,59 @@ fn periodic_clone_interior_matches_ordinary_brush_masks_and_transparency() {
             let error = a.iter().zip(&b).map(|(a, b)| (a - b).abs()).fold(0.0_f32, f32::max);
             assert!(error <= tolerance, "depth={depth}, brush={brush}, max native-channel error={error}");
         }
+    }
+}
+
+#[test]
+fn art_history_brush_paints_strokes_in_the_source_colours() {
+    for depth in [8u64, 32] {
+        let mut s = session(60, 40, depth, "rgb");
+        s.execute("paint.stroke", json!({"points": [[0, 20], [60, 20]], "size": 30, "hardness": 1.0, "color": "#ff0000"})).unwrap();
+        s.execute("paint.stroke", json!({"points": [[0, 20], [60, 20]], "size": 30, "hardness": 1.0, "color": "#00ff00"})).unwrap();
+        let p = json!({"points": [[20, 20], [40, 20]], "size": 4, "hardness": 100, "state": 1, "area": 8, "style": "tightMedium"});
+        s.execute("paint.artHistoryBrush", p.clone()).unwrap();
+        let mut red = 0;
+        for y in 12..28 {
+            for x in 12..48 {
+                let px = rgba(&s, x, y);
+                // Only the source's red and the layer's green, mixed at the stroke edges.
+                assert!(px[2] < 0.01, "depth {depth}: blue appeared at {x},{y}: {px:?}");
+                if px[0] > 0.99 && px[1] < 0.01 {
+                    red += 1;
+                }
+            }
+        }
+        assert!(red > 40, "depth {depth}: strokes painted red ({red} px)");
+        // The same points paint the same strokes.
+        let first: Vec<_> = (12..48).map(|x| rgba(&s, x, 20)).collect();
+        s.execute("edit.undo", json!({})).unwrap();
+        s.execute("paint.artHistoryBrush", p).unwrap();
+        assert_eq!((12..48).map(|x| rgba(&s, x, 20)).collect::<Vec<_>>(), first, "depth {depth}");
+    }
+}
+
+#[test]
+fn art_history_brush_tolerance_leaves_pixels_that_match_the_source() {
+    let mut s = session(40, 40, 8, "rgb");
+    s.execute("paint.stroke", json!({"points": [[0, 5], [40, 5]], "size": 6, "hardness": 1.0, "color": "#0000ff"})).unwrap();
+    let before: Vec<_> = (0..40).map(|x| rgba(&s, x, 25)).collect();
+    // Around y = 25 the layer is still the Open snapshot's white: nothing differs, nothing paints.
+    s.execute("paint.artHistoryBrush", json!({"points": [[10, 25], [30, 25]], "size": 4, "area": 6, "tolerance": 20})).unwrap();
+    assert_eq!((0..40).map(|x| rgba(&s, x, 25)).collect::<Vec<_>>(), before);
+}
+
+#[test]
+fn art_history_brush_refuses_bad_options() {
+    let mut s = session(20, 20, 8, "rgb");
+    for bad in [
+        json!({"points": [[5, 5]], "style": "spiral"}),
+        json!({"points": [[5, 5]], "area": 501}),
+        json!({"points": [[5, 5]], "area": -1}),
+        json!({"points": [[5, 5]], "tolerance": 101}),
+        json!({"points": [[5, 5]], "state": 99}),
+        json!({"points": []}),
+        json!({"points": [[0, 0], [60000, 60000]]}),
+    ] {
+        assert!(s.execute("paint.artHistoryBrush", bad.clone()).is_err(), "{bad}");
     }
 }
